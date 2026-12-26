@@ -2651,7 +2651,8 @@ AIOperationAbortReason CvAIOperationDefendCity::VerifyOrAdjustTarget(CvArmyAI* /
 {
 	// Vox Deorum: the target may belong to a teammate, so requested support is not aborted
 	const PlayerTypes eCityOwner = GetTargetPlot()->getOwner();
-	if(eCityOwner == NO_PLAYER || GET_PLAYER(eCityOwner).getTeam() != GET_PLAYER(m_eOwner).getTeam())
+	if(eCityOwner == NO_PLAYER || (GET_PLAYER(eCityOwner).getTeam() != GET_PLAYER(m_eOwner).getTeam() &&
+		!GET_TEAM(GET_PLAYER(eCityOwner).getTeam()).IsAllowsOpenBordersToTeam(GET_PLAYER(m_eOwner).getTeam())))
 	{
 		// Bummer! The city has been captured by somebody else?
 		return AI_ABORT_TARGET_ALREADY_CAPTURED;

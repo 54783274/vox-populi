@@ -11446,7 +11446,11 @@ int CvLuaPlayer::lVoxRequestOperation(lua_State* L)
 		CvCity* pCity = GET_PLAYER(eOwner).getCity(iCityID);
 		const bool bSameTeam = GET_PLAYER(eOwner).getTeam() == pkPlayer->getTeam();
 		const bool bAtWar = GET_TEAM(pkPlayer->getTeam()).isAtWar(GET_PLAYER(eOwner).getTeam());
-		if (pCity && (bAttack ? bAtWar : bSameTeam))
+		// Friends who opened their borders to us may be defended too
+		const bool bFriend = !bAtWar && eOwner != pkPlayer->GetID() &&
+			GET_PLAYER(eOwner).GetDiplomacyAI()->IsDoFAccepted(pkPlayer->GetID()) &&
+			GET_TEAM(GET_PLAYER(eOwner).getTeam()).IsAllowsOpenBordersToTeam(pkPlayer->getTeam());
+		if (pCity && (bAttack ? bAtWar : (bSameTeam || bFriend)))
 		{
 			bResult = pkPlayer->addAIOperation(
 				bAttack ? AI_OPERATION_CITY_ATTACK_LAND : AI_OPERATION_CITY_DEFENSE,
