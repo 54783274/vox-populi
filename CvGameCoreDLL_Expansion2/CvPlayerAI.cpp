@@ -258,6 +258,105 @@ void CvPlayerAI::AI_doTurnUnitsPost()
 }
 
 //	---------------------------------------------------------------------------
+// Vox Deorum: direct military orders from diplomacy chat. Not stored in savegames.
+namespace
+{
+	struct VoxOrder { int iTarget; int iIssued; std::vector<int> units; };
+	std::map<int, VoxOrder> gVoxOrders;
+
+	bool VoxHasBarbarian(const CvPlot* pPlot)
+	{
+		if (pPlot->getImprovementType() == (ImprovementTypes)GD_INT_GET(BARBARIAN_CAMP_IMPROVEMENT))
+			return true;
+		for (int i = 0; i < pPlot->getNumUnits(); i++)
+			if (pPlot->getUnitByIndex(i)->isBarbarian())
+				return true;
+		return false;
+	}
+}
+
+const char* CvPlayerAI::VoxOrderUnits(CvPlot* pTarget, int& iSent)
+{
+	iSent = 0;
+	std::vector<std::pair<int, int> > candidates; // distance, unit ID
+	int iMilitary = 0;
+	int iLoop = 0;
+	for (CvUnit* pUnit = firstUnit(&iLoop); pUnit; pUnit = nextUnit(&iLoop))
+	{
+		if (!pUnit->IsCombatUnit() || pUnit->getDomainType() != DOMAIN_LAND)
+			continue;
+		iMilitary++;
+		if (pUnit->getArmyID() != -1 || pUnit->GetCurrHitPoints() * 2 < pUnit->GetMaxHitPoints())
+			continue;
+		if (pUnit->plot() == pTarget || pUnit->GeneratePath(pTarget, CvUnit::MOVEFLAG_APPROX_TARGET_RING1 | CvUnit::MOVEFLAG_IGNORE_DANGER, 30))
+			candidates.push_back(std::make_pair(plotDistance(pUnit->getX(), pUnit->getY(), pTarget->getX(), pTarget->getY()), pUnit->GetID()));
+	}
+
+	if (iMilitary == 0)
+		return "NO_UNITS";
+	if (candidates.empty())
+		return "NO_PATH";
+
+	std::sort(candidates.begin(), candidates.end());
+	// keep one unit at home if there is more than one, and send four at most
+	const int iLimit = std::min(4, std::max(1, iMilitary - 1));
+
+	VoxOrder order;
+	order.iTarget = pTarget->GetPlotIndex();
+	order.iIssued = GC.getGame().getGameTurn();
+	for (size_t i = 0; i < candidates.size() && (int)order.units.size() < iLimit; i++)
+		order.units.push_back(candidates[i].second);
+
+	iSent = (int)order.units.size();
+	gVoxOrders[GetID()] = order;
+	return "SENT";
+}
+
+void CvPlayerAI::VoxExecuteOrder()
+{
+	std::map<int, VoxOrder>::iterator it = gVoxOrders.find(GetID());
+	if (it == gVoxOrders.end())
+		return;
+
+	const VoxOrder& order = it->second;
+	const int iAge = GC.getGame().getGameTurn() - order.iIssued;
+	CvPlot* pTarget = GC.getMap().plotByIndex(order.iTarget);
+	const bool bEnemyCity = pTarget && pTarget->isCity() && GET_TEAM(getTeam()).isAtWar(pTarget->getTeam());
+	const bool bFriendlyCity = pTarget && pTarget->isCity() && !bEnemyCity;
+
+	// ends after 30 turns, on loading an older save, or once the camp or raiders are gone
+	if (!pTarget || iAge < 0 || iAge > 30 || (!pTarget->isCity() && !VoxHasBarbarian(pTarget)))
+	{
+		gVoxOrders.erase(it);
+		return;
+	}
+
+	for (size_t i = 0; i < order.units.size(); i++)
+	{
+		CvUnit* pUnit = getUnit(order.units[i]);
+		if (!pUnit || !pUnit->canUseNow() || pUnit->GetCurrHitPoints() * 3 < pUnit->GetMaxHitPoints())
+			continue;
+
+		if (!bFriendlyCity && pUnit->IsCanAttackRanged())
+		{
+			if (pUnit->canRangeStrikeAt(pTarget->getX(), pTarget->getY()))
+				pUnit->PushMission(CvTypes::getMISSION_RANGE_ATTACK(), pTarget->getX(), pTarget->getY());
+			else
+				pUnit->PushMission(CvTypes::getMISSION_MOVE_TO(), pTarget->getX(), pTarget->getY(), CvUnit::MOVEFLAG_APPROX_TARGET_RING1 | CvUnit::MOVEFLAG_IGNORE_DANGER);
+		}
+		else
+		{
+			int iFlags = CvUnit::MOVEFLAG_IGNORE_DANGER;
+			iFlags |= bFriendlyCity ? CvUnit::MOVEFLAG_APPROX_TARGET_RING1 : CvUnit::MOVEFLAG_ATTACK;
+			pUnit->PushMission(CvTypes::getMISSION_MOVE_TO(), pTarget->getX(), pTarget->getY(), iFlags);
+		}
+
+		// keeps the game AI from giving this unit different orders
+		if (!pUnit->isDelayedDeath())
+			pUnit->SetTurnProcessed(true);
+	}
+}
+
 void CvPlayerAI::AI_unitUpdate(bool bUpdateHomelandAI)
 {
 	ICvEngineScriptSystem1* pkScriptSystem = gDLL->GetScriptSystem();
@@ -288,6 +387,7 @@ void CvPlayerAI::AI_unitUpdate(bool bUpdateHomelandAI)
 	{
 		// Now let the tactical AI run.  Putting it after the operations update allows units who have
 		// just been handed off to the tactical AI to get a move in the same turn they switch between
+		VoxExecuteOrder();
 		GetTacticalAI()->Update();
 		// Vox Deorum: homeland processing follows all tactical phases.
 		if (MOD_IPC_CHANNEL && gVoxRlCaptureEnabled)

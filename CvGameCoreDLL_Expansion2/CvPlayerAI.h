@@ -42,6 +42,8 @@ public:
 	void AI_doTurnUnitsPost();
 
 	void AI_unitUpdate(bool bUpdateHomelandAI);
+	const char* VoxOrderUnits(CvPlot* pTarget, int& iSent);
+	void VoxExecuteOrder();
 	void AI_conquerCity(CvCity* pCity, bool bGift, bool bAllowSphereRemoval);
 
 	void AI_chooseFreeGreatPerson();

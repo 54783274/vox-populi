@@ -1005,6 +1005,7 @@ void CvLuaPlayer::PushMethods(lua_State* L, int t)
 	Method(IsValidCoopWarTarget); // Vox Deorum: Inspect cooperative-war target eligibility
 	Method(GetCoopWarAcceptedState);
 	Method(VoxRequestOperation);
+	Method(VoxOrderUnits);
 	Method(SetPromise); // Vox Deorum: apply/clear an agent-diplomacy promise (interactive-diplomacy stage 6)
 	Method(GetNumWarsFought);
 
@@ -11460,6 +11461,18 @@ int CvLuaPlayer::lVoxRequestOperation(lua_State* L)
 
 	lua_pushboolean(L, bResult);
 	return 1;
+}
+//------------------------------------------------------------------------------
+int CvLuaPlayer::lVoxOrderUnits(lua_State* L)
+{
+	// Args: x, y of the target. Returns a status string and the number of units ordered.
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	CvPlot* pTarget = GC.getMap().plot(lua_tointeger(L, 2), lua_tointeger(L, 3));
+	int iSent = 0;
+	const char* szStatus = pTarget ? pkPlayer->VoxOrderUnits(pTarget, iSent) : "NO_TARGET";
+	lua_pushstring(L, szStatus);
+	lua_pushinteger(L, iSent);
+	return 2;
 }
 //------------------------------------------------------------------------------
 int CvLuaPlayer::lGetCoopWarAcceptedState(lua_State* L)
