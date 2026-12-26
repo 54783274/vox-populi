@@ -23,6 +23,7 @@
 #include "CvInfos.h"
 #include "CvAStar.h"
 #include "CvDiplomacyAI.h"
+#include "CvTypes.h"
 #include "CvGrandStrategyAI.h"
 #include "CvTechAI.h"
 #include "CvDangerPlots.h"
