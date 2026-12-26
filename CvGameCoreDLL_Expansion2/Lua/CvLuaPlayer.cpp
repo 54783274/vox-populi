@@ -1004,6 +1004,7 @@ void CvLuaPlayer::PushMethods(lua_State* L, int t)
 	Method(CanRequestCoopWar);
 	Method(IsValidCoopWarTarget); // Vox Deorum: Inspect cooperative-war target eligibility
 	Method(GetCoopWarAcceptedState);
+	Method(VoxRequestOperation);
 	Method(SetPromise); // Vox Deorum: apply/clear an agent-diplomacy promise (interactive-diplomacy stage 6)
 	Method(GetNumWarsFought);
 
@@ -11428,6 +11429,32 @@ int CvLuaPlayer::lIsValidCoopWarTarget(lua_State* L)
 	const bool bValue = pkPlayer->GetDiplomacyAI()->IsValidCoopWarTarget(eTargetPlayer, bAtWarException);
 
 	lua_pushboolean(L, bValue);
+	return 1;
+}
+//------------------------------------------------------------------------------
+int CvLuaPlayer::lVoxRequestOperation(lua_State* L)
+{
+	// Args: isAttack, ownerOfTargetCity, cityID. Returns true if an army was formed.
+	CvPlayerAI* pkPlayer = GetInstance(L);
+	const bool bAttack = lua_toboolean(L, 2) != 0;
+	const PlayerTypes eOwner = (PlayerTypes) lua_tointeger(L, 3);
+	const int iCityID = lua_tointeger(L, 4);
+	bool bResult = false;
+
+	if (eOwner >= 0 && eOwner < MAX_CIV_PLAYERS)
+	{
+		CvCity* pCity = GET_PLAYER(eOwner).getCity(iCityID);
+		const bool bSameTeam = GET_PLAYER(eOwner).getTeam() == pkPlayer->getTeam();
+		const bool bAtWar = GET_TEAM(pkPlayer->getTeam()).isAtWar(GET_PLAYER(eOwner).getTeam());
+		if (pCity && (bAttack ? bAtWar : bSameTeam))
+		{
+			bResult = pkPlayer->addAIOperation(
+				bAttack ? AI_OPERATION_CITY_ATTACK_LAND : AI_OPERATION_CITY_DEFENSE,
+				4, bAttack ? eOwner : NO_PLAYER, pCity) != NULL;
+		}
+	}
+
+	lua_pushboolean(L, bResult);
 	return 1;
 }
 //------------------------------------------------------------------------------

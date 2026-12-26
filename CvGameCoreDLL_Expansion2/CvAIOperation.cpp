@@ -2649,8 +2649,9 @@ void CvAIOperationCityAttackNaval::Init(CvCity* pTarget, CvCity* pMuster)
 
 AIOperationAbortReason CvAIOperationDefendCity::VerifyOrAdjustTarget(CvArmyAI* /*pArmy*/)
 {
-	// See if our target city is still owned by us
-	if(GetTargetPlot()->getOwner() != m_eOwner)
+	// Vox Deorum: the target may belong to a teammate, so requested support is not aborted
+	const PlayerTypes eCityOwner = GetTargetPlot()->getOwner();
+	if(eCityOwner == NO_PLAYER || GET_PLAYER(eCityOwner).getTeam() != GET_PLAYER(m_eOwner).getTeam())
 	{
 		// Bummer! The city has been captured by somebody else?
 		return AI_ABORT_TARGET_ALREADY_CAPTURED;
